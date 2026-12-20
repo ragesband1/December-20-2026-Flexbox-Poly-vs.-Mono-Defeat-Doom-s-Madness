@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Flexbox Poly vs. Mono: Defeat Doom's Madness</title>
+
+  <!-- Tailwind CSS & Bootstrap 5 via CDN (with offline-friendly CSS fallbacks in <style>) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* Offline-friendly fallback tokens & custom VR/4DX styling */
+    :root {
+      --bg-void: #03070b;
+      --neon-ocean: #00f5c4;
+      --neon-cyan: #00c2ff;
+      --neon-pink: #ff2e93;
+      --glass-bg: rgba(7, 18, 28, 0.78);
+      --glass-border: rgba(0, 245, 196, 0.32);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      background: radial-gradient(circle at 20% 15%, #07222b 0%, #040b12 48%, #020408 100%);
+      color: #e6fff9;
+      font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      overflow-x: hidden;
+      user-select: none;
+    }
+
+    /* 2-to-5-second ease glow transitions */
+    .glow-ease {
+      transition: all 3.2s ease;
+    }
+
+    .rainbow-border-glow {
+      position: relative;
+      border: 1px solid rgba(0, 245, 196, 0.45);
+      box-shadow:
+        0 0 22px rgba(0, 245, 196, 0.22),
+        0 0 48px rgba(0, 194, 255, 0.14),
+        inset 0 0 24px rgba(0, 245, 196, 0.08);
+      transition: box-shadow 3.8s ease, border-color 3.8s ease, transform 0.35s ease;
+    }
+
+    .rainbow-border-glow:hover {
+      border-color: rgba(255, 46, 147, 0.7);
+      box-shadow:
+        0 0 32px rgba(0, 245, 196, 0.42),
+        0 0 64px rgba(255, 46, 147, 0.24),
+        inset 0 0 30px rgba(255, 215, 0, 0.12);
+    }
+
+    .neon-ocean-text {
+      background: linear-gradient(90deg, #00f5c4, #00d4ff, #b266ff, #ff4da6, #ffd166, #00f5c4);
+      background-size: 240% 100%;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      animation: rainbowShift 8s ease-in-out infinite;
+    }
+
+    @keyframes rainbowShift {
+      0%, 100% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+    }
+
+    /* Background layers */
+    #three-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      opacity: 0.72;
+      transition: opacity 2.5s ease;
+    }
+
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      z-index: 45;
+      pointer-events: none;
+    }
+
+    /* 4DX Motion Effects */
+    .dx-shake {
+      animation: dxShakeAnim 0.42s cubic-bezier(.36,.07,.19,.97) both;
+    }
+    @keyframes dxShakeAnim {
+      10%, 90% { transform: translate3d(-4px, 2px, 0) rotate(-0.4deg); }
+      20%, 80% { transform: translate3d(6px, -3px, 0) rotate(0.5deg); }
+      30%, 50%, 70% { transform: translate3d(-8px, 4px, 0) rotate(-0.7deg); }
+      40%, 60% { transform: translate3d(8px, -4px, 0) rotate(0.7deg); }
+    }
+
+    .dx-wind-pulse {
+      animation: windPulse 1.1s ease-out;
+    }
+    @keyframes windPulse {
+      0% { box-shadow: inset 0 0 0 rgba(0, 245, 196, 0); }
+      35% { box-shadow: inset 0 0 90px rgba(0, 245, 196, 0.35), inset 0 0 180px rgba(0, 194, 255, 0.2); }
+      100% { box-shadow: inset 0 0 0 rgba(0, 245, 196, 0); }
+    }
+
+    .shockwave-ring {
+      position: fixed;
+      left: var(--sx, 50%);
+      top: var(--sy, 50%);
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      border: 3px solid rgba(255, 59, 92, 0.95);
+      box-shadow: 0 0 25px rgba(255, 59, 92, 0.8), inset 0 0 16px rgba(0, 245, 196, 0.5);
+      transform: translate(-50%, -50%) scale(0.2);
+      pointer-events: none;
+      z-index: 60;
+      animation: shockExpand 0.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes shockExpand {
+      to {
+        transform: translate(-50%, -50%) scale(16);
+        opacity: 0;
+      }
+    }
+
+    /* 3D VR Stage */
+    .vr-stage {
+      perspective: 1200px;
+      position: relative;
+      z-index: 10;
+    }
+
+    .vr-tilt-card {
+      transform-style: preserve-3d;
+      transition: transform 0.25s ease-out, box-shadow 3.2s ease;
+    }
+
+    /* 10x10 Flexbox Grid */
+    .flexbox-10x10 {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: clamp(3px, 0.65vw, 8px);
+      width: 100%;
+    }
+
+    .poly-cell {
+      position: relative;
+      aspect-ratio: 1 / 1;
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2px;
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(8, 22, 34, 0.82);
+      transition: transform 0.18s ease, box-shadow 2.4s ease, border-color 0.25s ease, background 0.35s ease;
+      overflow: hidden;
+      font-size: clamp(0.46rem, 0.78vw, 0.72rem);
+      line-height: 1.05;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .poly-cell:hover {
+      transform: translateY(-2px) scale(1.04);
+      z-index: 5;
+    }
+
+    .poly-cell.armed {
+      border-width: 2px;
+      box-shadow: 0 0 16px rgba(0, 245, 196, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.2);
+      animation: armedPulse 1.3s ease-in-out infinite alternate;
+    }
+
+    @keyframes armedPulse {
+      from { filter: brightness(1); }
+      to { filter: brightness(1.32); }
+    }
+
+    .poly-cell.is-poly {
+      border-color: rgba(0, 245, 196, 0.95);
+      box-shadow: 0 0 18px rgba(0, 245, 196, 0.45), inset 0 0 14px rgba(255, 255, 255, 0.22);
+    }
+
+    .poly-cell.is-mono-threat {
+      border-color: rgba(255, 46, 99, 0.92);
+      box-shadow: 0 0 16px rgba(255, 46, 99, 0.55);
+    }
+
+    .poly-cell.mono-bomb {
+      animation: bombBlink 0.45s ease-in-out infinite alternate;
+    }
+    @keyframes bombBlink {
+      from { box-shadow: 0 0 10px rgba(255, 70, 0, 0.65); }
+      to { box-shadow: 0 0 26px rgba(255, 230, 0, 0.95), inset 0 0 12px rgba(255, 0, 0, 0.7); }
+    }
+
+    .glass-panel {
+      background: var(--glass-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border);
+      border-radius: 18px;
+    }
+
+    /* Dismissible backdrop modal */
+    .doom-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(2, 6, 12, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .doom-modal-backdrop.active {
+      display: flex;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-emerald-400 selection:text-slate-950">
+  <!-- Three.js 3D VR Backdrop -->
+  <canvas id="three-backdrop"></canvas>
+
+  <!-- Sparkler (Lusis) & Fireworks Canvas -->
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Toast / Event Banner -->
+  <div id="toast-banner" class="fixed top-4 left-1/2 -translate-x-1/2 z-70 px-4 py-2 rounded-full glass-panel text-xs sm:text-sm font-semibold tracking-wide text-emerald-200 border border-emerald-400/50 shadow-lg transition-all duration-300 opacity-0 pointer-events-none">
+    System Ready
+  </div>
+
+  <!-- Main App Shell -->
+  <div class="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4">
+    <!-- Top Header & Controls -->
+    <header class="glass-panel rainbow-border-glow p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1">
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">3D VR &amp; 4DX</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/40">Asian Gods × Doom × Avengers</span>
+        </div>
+        <h1 class="text-xl sm:text-3xl font-black tracking-tight neon-ocean-text">
+          Flexbox Poly vs. Mono: Defeat Doom&apos;s Madness
+        </h1>
+        <p class="text-xs sm:text-sm text-slate-300 mt-1">
+          Alternate progression (NO SKIPS): <span class="text-emerald-300 font-semibold">Click Color → Hover = POLY</span>, cycle <span class="text-amber-300 font-semibold">Red → Pink</span>. Never hover unclicked <span class="text-rose-400 font-semibold">MONO</span>!
+        </p>
+      </div>
+
+      <!-- Toggle Bar -->
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btn-vr-toggle" class="px-3 py-2 rounded-xl text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/50 cursor-pointer">
+          VR 3D: ON
+        </button>
+        <button id="btn-4dx-toggle" class="px-3 py-2 rounded-xl text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50 cursor-pointer">
+          4DX Motion: ON
+        </button>
+        <button id="btn-music-toggle" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/35 text-indigo-200 border border-indigo-400/50 cursor-pointer">
+          Synth Rock: OFF
+        </button>
+        <button id="btn-voice-toggle" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 cursor-pointer">
+          AI Voices: ON
+        </button>
+        <button id="btn-hardcore-toggle" class="px-3 py-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 cursor-pointer" title="Dead Forever mode on Game Over">
+          Hardcore: OFF
+        </button>
+        <button id="btn-vault-open" class="px-3 py-2 rounded-xl text-xs font-bold bg-fuchsia-500/20 hover:bg-fuchsia-500/35 text-fuchsia-200 border border-fuchsia-400/50 cursor-pointer">
+          Vault Audit
+        </button>
+      </div>
+    </header>
+
+    <!-- HUD Telemetry Bar -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div class="glass-panel p-3 rounded-2xl">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Lives</div>
+        <div id="hud-lives" class="text-2xl font-black text-emerald-300">5</div>
+      </div>
+      <div class="glass-panel p-3 rounded-2xl">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Score</div>
+        <div id="hud-score" class="text-2xl font-black text-cyan-300">0</div>
+      </div>
+      <div class="glass-panel p-3 rounded-2xl">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Level</div>
+        <div id="hud-level" class="text-2xl font-black text-violet-300">1</div>
+      </div>
+      <div class="glass-panel p-3 rounded-2xl">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400">Combo</div>
+        <div id="hud-combo" class="text-2xl font-black text-amber-300">0x</div>
+      </div>
+      <div class="glass-panel p-3 rounded-2xl col-span-2">
+        <div class="flex items-center justify-between text-[11px] uppercase tracking-wider mb-1">
+          <span class="text-rose-300 font-bold">Dr. Doom Madness</span>
+          <span id="hud-doom-pct" class="text-rose-200 font-mono">18%</span>
+        </div>
+        <div class="w-full h-3 rounded-full bg-slate-900 overflow-hidden border border-rose-500/40">
+          <div id="hud-doom-bar" class="h-full bg-gradient-to-r from-amber-400 via-rose-500 to-fuchsia-600 transition-all duration-500" style="width: 18%"></div>
+        </div>
+        <div class="flex items-center justify-between text-[10px] text-slate-400 mt-1">
+          <span>Doom HP: <strong id="hud-doom-hp" class="text-emerald-300">100</strong></span>
+          <span>Unique POLY Colors: <strong id="hud-unique-colors" class="text-cyan-300">0/10</strong></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main 3D VR Grid + Tactical Sidebar -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- 10x10 Flexbox Grid -->
+      <main class="lg:col-span-8 vr-stage">
+        <div id="vr-card" class="vr-tilt-card glass-panel rainbow-border-glow p-3 sm:p-5">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2 text-xs font-semibold text-emerald-200">
+              <span class="inline-block w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+              <span>10×10 Flexbox Matrix (100 Cells)</span>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button id="btn-save-game" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/50 cursor-pointer">Save</button>
+              <button id="btn-resume-game" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/50 cursor-pointer">Resume / Continue</button>
+              <button id="btn-new-round" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/50 cursor-pointer">New Level</button>
+              <button id="btn-fireworks-test" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-pink-500/20 hover:bg-pink-500/35 text-pink-200 border border-pink-400/50 cursor-pointer">Celebrate FX</button>
+            </div>
+          </div>
+
+          <div id="flexbox-grid" class="flexbox-10x10" role="grid" aria-label="10 by 10 Flexbox Poly vs Mono Grid"></div>
+
+          <!-- Color Sequence Legend -->
+          <div id="color-legend" class="mt-4 flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+        </div>
+      </main>
+
+      <!-- Tactical Sidebar: AI Voices, Rules & Status -->
+      <aside class="lg:col-span-4 space-y-4">
+        <div class="glass-panel p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-black uppercase tracking-wider text-emerald-300">AI Voice &amp; Comms</h2>
+            <span id="voice-persona-badge" class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/20 text-amber-200 border border-amber-400/40">ASIAN GOD</span>
+          </div>
+          <p id="voice-transcript" class="text-xs text-slate-200 bg-slate-950/70 p-3 rounded-xl border border-slate-700/70 min-h-[68px]">
+            &ldquo;Ten celestial hues bind the Flexbox. Build multi-color POLY harmony—one ex-color alone cannot vanquish Doom.&rdquo;
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="speakPersona('asianGod', 'Jade dragons and Indra thunder bless your multi-color POLY chain!')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-500/15 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/40 cursor-pointer">Asian God</button>
+            <button onclick="speakPersona('doom', 'FOOLS! Your single-color devotion crumbles before Latverian madness!')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-rose-500/15 hover:bg-rose-500/30 text-rose-200 border border-rose-400/40 cursor-pointer">Dr. Doom</button>
+            <button onclick="speakPersona('avengers', 'Avengers! Strike the alternate POLY sequence and hold the line!')" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500/15 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 cursor-pointer">Avengers</button>
+          </div>
+        </div>
+
+        <div class="glass-panel p-4 space-y-2.5 text-xs text-slate-300">
+          <h2 class="text-sm font-black uppercase tracking-wider text-cyan-300">Rules &amp; Hazards</h2>
+          <ul class="space-y-1.5 list-disc pl-4">
+            <li><strong class="text-emerald-300">Alternate POLY (No Skips):</strong> Click a cell to arm it, then <strong>hover</strong> to lock <code class="text-emerald-200">POLY RED</code>. Click again to advance <code class="text-amber-200">ORANGE</code> → <code class="text-pink-300">PINK</code>.</li>
+            <li><strong class="text-rose-400">Strict MONO Lock:</strong> Never hover an unclicked MONO, and never click a MONO (<span class="text-rose-300">-1 Life</span>).</li>
+            <li><strong class="text-amber-300">Color-Shifting MONO:</strong> Disguised as POLY before unmasking as MONO.</li>
+            <li><strong class="text-orange-400">Exploding MONO:</strong> 3-second countdown! Detonates for <span class="text-rose-300">-1 Life</span> &amp; 4DX shockwave.</li>
+            <li><strong class="text-violet-300">Multi-Color Damage:</strong> More unique POLY colors = heavier damage to Dr. Doom.</li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Dismissible Game Over / Cutscene Modal (outside click dismisses + fireworks) -->
+  <div id="doom-modal" class="doom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="glass-panel rainbow-border-glow max-w-lg w-full p-6 space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="text-xl font-black text-rose-400">Dr. Doom&apos;s Madness Strikes!</h3>
+        <button id="modal-close-btn" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">✕</button>
+      </div>
+      <p id="modal-body" class="text-sm text-slate-200 leading-relaxed">
+        Your lives reached zero. Click outside this box to dismiss with fireworks, or use Continue / Resume.
+      </p>
+      <div id="modal-actions" class="flex flex-wrap gap-2 pt-2">
+        <button id="modal-continue-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer">Continue (Save Point)</button>
+        <button id="modal-restart-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/50 cursor-pointer">Restart Level</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vault Audit Modal (Password-Protected Deletion Gate) -->
+  <div id="vault-modal" class="doom-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="vault-title">
+    <div class="glass-panel rainbow-border-glow max-w-2xl w-full p-6 space-y-4" onclick="event.stopPropagation()">
+      <div class="flex items-center justify-between">
+        <h3 id="vault-title" class="text-lg font-black text-fuchsia-300">IndexedDB &amp; LocalStorage Vault Audit</h3>
+        <button id="vault-close-btn" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">✕</button>
+      </div>
+      <div id="vault-list" class="max-h-64 overflow-y-auto space-y-2 text-xs font-mono bg-slate-950/70 p-3 rounded-xl border border-slate-700/70"></div>
+      <div class="flex flex-wrap items-center gap-2 pt-2">
+        <input id="vault-password-input" type="password" placeholder="Enter vault password (default: DOOM2026)" class="flex-1 min-w-[200px] px-3 py-2 rounded-xl text-xs bg-slate-900 border border-slate-600 text-white focus:outline-none focus:border-emerald-400" />
+        <button id="vault-delete-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer">Purge Vault</button>
+      </div>
+      <p id="vault-status" class="text-xs text-emerald-300"></p>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. CONSTANTS & 10-COLOR SEQUENCE (NO SKIPS)
+    // =========================================================================
+    const COLORS = [
+      { name: 'Red',    hex: '#ef4444', text: '#ffffff' },
+      { name: 'Orange', hex: '#f97316', text: '#0b1120' },
+      { name: 'Yellow', hex: '#eab308', text: '#0b1120' },
+      { name: 'Green',  hex: '#22c55e', text: '#0b1120' },
+      { name: 'Blue',   hex: '#3b82f6', text: '#ffffff' },
+      { name: 'Violet', hex: '#8b5cf6', text: '#ffffff' },
+      { name: 'Indigo', hex: '#4f46e5', text: '#ffffff' },
+      { name: 'White',  hex: '#f8fafc', text: '#0b1120' },
+      { name: 'Black',  hex: '#0f172a', text: '#f8fafc' },
+      { name: 'Pink',   hex: '#ec4899', text: '#ffffff' }
+    ];
+
+    const STORAGE_KEY = 'flexbox_poly_doom_save_v1';
+    const VAULT_DB_NAME = 'FlexboxDoomVaultDB';
+    const VAULT_STORE = 'audit_logs';
+    const VAULT_PASS = 'DOOM2026';
+
+    // =========================================================================
+    // 2. GAME STATE
+    // =========================================================================
+    const state = {
+      lives: 5,
+      score: 0,
+      level: 1,
+      combo: 0,
+      doomHP: 100,
+      doomMadness: 18,
+      vrEnabled: true,
+      dxEnabled: true,
+      musicEnabled: false,
+      voiceEnabled: true,
+      hardcoreMode: false,
+      gameOver: false,
+      cells: [], // 100 cell objects
+      polyColorsUsed: new Set(),
+      bombTimers: new Map()
+    };
+
+    // =========================================================================
+    // 3. PROCEDURAL WEB AUDIO API SFX & SYNTH ROCK MUSIC
+    // =========================================================================
+    const AudioEngine = (() => {
+      let ctx = null;
+      let musicInterval = null;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) ctx = new AudioCtx();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function tone(freq, duration = 0.14, type = 'triangle', gainVal = 0.08, delay = 0) {
+        const ac = ensureCtx();
+        if (!ac) return;
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      function playClick() { tone(520, 0.08, 'sine', 0.07); }
+      function playHover() { tone(780, 0.05, 'triangle', 0.04); }
+      function playPolyLock(idx = 0) {
+        const base = 330 + idx * 42;
+        tone(base, 0.25, 'triangle', 0.08, 0);
+        tone(base * 1.25, 0.25, 'sine', 0.06, 0.05);
+        tone(base * 1.5, 0.3, 'triangle', 0.06, 0.1);
+      }
+      function playMonoAlarm() {
+        tone(175, 0.22, 'sawtooth', 0.12, 0);
+        tone(130, 0.28, 'square', 0.1, 0.12);
+      }
+      function playExplosion() {
+        const ac = ensureCtx();
+        if (!ac) return;
+        const bufferSize = ac.sampleRate * 0.45;
+        const buffer = ac.createBuffer(1, bufferSize, ac.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ac.sampleRate * 0.14));
+        }
+        const noise = ac.createBufferSource();
+        noise.buffer = buffer;
+        const filter = ac.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.value = 650;
+        const gain = ac.createGain();
+        gain.gain.value = 0.22;
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(ac.destination);
+        noise.start();
+        tone(75, 0.4, 'sawtooth', 0.14);
+      }
+      function playVictory() {
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.32, 'triangle', 0.09, i * 0.11));
+      }
+
+      function toggleMusic() {
+        state.musicEnabled = !state.musicEnabled;
+        const btn = document.getElementById('btn-music-toggle');
+        if (state.musicEnabled) {
+          ensureCtx();
+          btn.textContent = 'Synth Rock: ON';
+          const riff = [110, 110, 146.83, 130.81, 164.81, 146.83, 196, 164.81];
+          let step = 0;
+          musicInterval = setInterval(() => {
+            if (!state.musicEnabled) return;
+            const note = riff[step % riff.length];
+            tone(note, 0.18, 'sawtooth', 0.032, 0);
+            tone(note * 2, 0.12, 'square', 0.015, 0.05);
+            step++;
+          }, 240);
+        } else {
+          btn.textContent = 'Synth Rock: OFF';
+          if (musicInterval) clearInterval(musicInterval);
+          musicInterval = null;
+        }
+      }
+
+      return { playClick, playHover, playPolyLock, playMonoAlarm, playExplosion, playVictory, toggleMusic };
+    })();
+
+    // =========================================================================
+    // 4. WEB SPEECH API AI VOICES (ASIAN GOD / DR. DOOM / AVENGERS)
+    // =========================================================================
+    function speakPersona(persona, line) {
+      const badge = document.getElementById('voice-persona-badge');
+      const transcript = document.getElementById('voice-transcript');
+      const map = {
+        asianGod: { label: 'ASIAN GOD', pitch: 1.25, rate: 0.94, color: 'text-emerald-200' },
+        doom:     { label: 'DR. DOOM',  pitch: 0.62, rate: 0.86, color: 'text-rose-300' },
+        avengers: { label: 'AVENGERS',  pitch: 1.05, rate: 1.08, color: 'text-cyan-200' }
+      };
+      const cfg = map[persona] || map.asianGod;
+      badge.textContent = cfg.label;
+      transcript.innerHTML = `<span class="${cfg.color} font-semibold">[${cfg.label}]</span> &ldquo;${line}&rdquo;`;
+
+      if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(line);
+        utter.pitch = cfg.pitch;
+        utter.rate = cfg.rate;
+        utter.volume = 0.85;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    // =========================================================================
+    // 5. INDEXEDDB + LOCALSTORAGE VAULT AUDIT
+    // =========================================================================
+    function openVaultDB() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('IndexedDB unavailable'));
+        const req = indexedDB.open(VAULT_DB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(VAULT_STORE)) {
+            db.createObjectStore(VAULT_STORE, { keyPath: 'id', autoIncrement: true });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function logVaultAudit(eventType, detail) {
+      const entry = {
+        timestamp: new Date().toISOString(),
+        eventType,
+        detail,
+        level: state.level,
+        lives: state.lives,
+        score: state.score,
+        doomHP: state.doomHP
+      };
+      try {
+        const localLogs = JSON.parse(localStorage.getItem('doom_vault_audit_v1') || '[]');
+        localLogs.unshift(entry);
+        localStorage.setItem('doom_vault_audit_v1', JSON.stringify(localLogs.slice(0, 80)));
+      } catch (_) {}
+
+      try {
+        const db = await openVaultDB();
+        const tx = db.transaction(VAULT_STORE, 'readwrite');
+        tx.objectStore(VAULT_STORE).add(entry);
+      } catch (_) {}
+    }
+
+    async function renderVaultList() {
+      const listEl = document.getElementById('vault-list');
+      let logs = [];
+      try {
+        logs = JSON.parse(localStorage.getItem('doom_vault_audit_v1') || '[]');
+      } catch (_) {}
+      if (!logs.length) {
+        listEl.innerHTML = '<div class="text-slate-400">No vault audit entries yet.</div>';
+        return;
+      }
+      listEl.innerHTML = logs.map(l => `
+        <div class="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex flex-col gap-0.5">
+          <div class="flex justify-between text-emerald-300">
+            <span>${l.eventType}</span>
+            <span class="text-slate-400">${new Date(l.timestamp).toLocaleTimeString()}</span>
+          </div>
+          <div class="text-slate-200">${l.detail}</div>
+          <div class="text-[10px] text-slate-400">L${l.level} · Lives ${l.lives} · Score ${l.score} · Doom ${l.doomHP}HP</div>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 6. SAVE / CONTINUE / RESUME
+    // =========================================================================
+    function saveGame(reason = 'Manual Save') {
+      const payload = {
+        lives: state.lives,
+        score: state.score,
+        level: state.level,
+        combo: state.combo,
+        doomHP: state.doomHP,
+        doomMadness: state.doomMadness,
+        hardcoreMode: state.hardcoreMode,
+        polyColorsUsed: Array.from(state.polyColorsUsed),
+        cells: state.cells.map(c => ({
+          idx: c.idx,
+          colorIdx: c.colorIdx,
+          armed: c.armed,
+          isPoly: c.isPoly,
+          isMono: c.isMono,
+          monoType: c.monoType,
+          monoClicked: c.monoClicked,
+          bombLeft: c.bombLeft
+        }))
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      logVaultAudit('SAVE', `${reason} (Level ${state.level}, Score ${state.score})`);
+      showToast(`Saved Level ${state.level} to Vault`);
+    }
+
+    function resumeGame() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        showToast('No saved checkpoint found — starting fresh.');
+        return;
+      }
+      try {
+        const p = JSON.parse(raw);
+        clearAllBombTimers();
+        state.lives = Math.max(1, p.lives ?? 5);
+        state.score = p.score ?? 0;
+        state.level = p.level ?? 1;
+        state.combo = p.combo ?? 0;
+        state.doomHP = p.doomHP ?? 100;
+        state.doomMadness = p.doomMadness ?? 18;
+        state.hardcoreMode = Boolean(p.hardcoreMode);
+        state.polyColorsUsed = new Set(p.polyColorsUsed || []);
+        state.gameOver = false;
+        state.cells = p.cells || [];
+        syncHardcoreButton();
+        rebuildGridDOM();
+        startBombTimers();
+        updateHUD();
+        closeModal('doom-modal');
+        logVaultAudit('RESUME', `Resumed Level ${state.level}`);
+        speakPersona('avengers', `Checkpoint restored! Back in the fight at Level ${state.level}!`);
+        showToast(`Resumed Level ${state.level}`);
+      } catch (err) {
+        showToast('Save corrupted; generating new level.');
+        initLevel(1);
+      }
+    }
+
+    // =========================================================================
+    // 7. 10x10 FLEXBOX LEVEL & ALTERNATE POLY / MONO MECHANICS
+    // =========================================================================
+    function clearAllBombTimers() {
+      state.bombTimers.forEach(id => clearInterval(id));
+      state.bombTimers.clear();
+    }
+
+    function initLevel(levelNum = 1) {
+      clearAllBombTimers();
+      state.level = levelNum;
+      state.gameOver = false;
+      state.doomHP = Math.max(60, 100 + (levelNum - 1) * 25);
+      state.doomMadness = Math.min(85, 18 + levelNum * 6);
+      state.polyColorsUsed = new Set();
+      state.cells = [];
+
+      const monoCount = Math.min(18, 6 + levelNum * 2);
+      const monoIndices = new Set();
+      while (monoIndices.size < monoCount) {
+        monoIndices.add(Math.floor(Math.random() * 100));
+      }
+
+      for (let i = 0; i < 100; i++) {
+        const isMono = monoIndices.has(i);
+        const monoRoll = Math.random();
+        const monoType = isMono
+          ? (monoRoll < 0.45 ? 'shift' : monoRoll < 0.8 ? 'bomb' : 'standard')
+          : null;
+
+        state.cells.push({
+          idx: i,
+          colorIdx: i % 10, // balanced 10 colors across 10x10
+          armed: false,
+          isPoly: false,
+          isMono,
+          monoType,
+          monoClicked: false,
+          bombLeft: monoType === 'bomb' ? 3 : null
+        });
+      }
+
+      // Shuffle colors slightly while keeping all 10 present
+      for (let i = state.cells.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = state.cells[i].colorIdx;
+        state.cells[i].colorIdx = state.cells[j].colorIdx;
+        state.cells[j].colorIdx = tmp;
+      }
+
+      rebuildGridDOM();
+      startBombTimers();
+      updateHUD();
+      logVaultAudit('LEVEL_START', `Initialized Level ${levelNum} with ${monoCount} MONO hazards`);
+    }
+
+    function startBombTimers() {
+      state.cells.forEach(cell => {
+        if (cell.isMono && cell.monoType === 'bomb' && cell.bombLeft > 0) {
+          const intervalId = setInterval(() => {
+            if (state.gameOver) return;
+            cell.bombLeft -= 1;
+            renderCell(cell);
+            if (cell.bombLeft <= 0) {
+              clearInterval(intervalId);
+              state.bombTimers.delete(cell.idx);
+              triggerExplosion(cell, 'Exploding MONO detonated!');
+            }
+          }, 1000);
+          state.bombTimers.set(cell.idx, intervalId);
+        }
+      });
+    }
+
+    function rebuildGridDOM() {
+      const grid = document.getElementById('flexbox-grid');
+      grid.innerHTML = '';
+      state.cells.forEach(cell => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'poly-cell';
+        btn.dataset.idx = cell.idx;
+        btn.addEventListener('click', (e) => handleCellClick(cell.idx, e));
+        btn.addEventListener('mouseenter', (e) => handleCellHover(cell.idx, e));
+        grid.appendChild(btn);
+        renderCell(cell, btn);
+      });
+      renderLegend();
+    }
+
+    function renderCell(cell, existingEl = null) {
+      const el = existingEl || document.querySelector(`.poly-cell[data-idx="${cell.idx}"]`);
+      if (!el) return;
+      const col = COLORS[cell.colorIdx];
+
+      el.className = 'poly-cell';
+      el.style.background = cell.isPoly
+        ? `linear-gradient(135deg, ${col.hex}, #00f5c4)`
+        : `rgba(8, 22, 34, 0.86)`;
+      el.style.color = cell.isPoly ? '#041016' : col.hex;
+
+      if (cell.armed) el.classList.add('armed');
+      if (cell.isPoly) el.classList.add('is-poly');
+      if (cell.isMono && cell.monoClicked) el.classList.add('is-mono-threat');
+      if (cell.isMono && cell.monoType === 'bomb') el.classList.add('mono-bomb');
+
+      if (cell.isPoly) {
+        el.innerHTML = `<span class="text-[9px] uppercase tracking-tighter opacity-90">POLY</span><span>${col.name}</span>`;
+      } else if (cell.isMono && cell.monoClicked) {
+        el.innerHTML = cell.monoType === 'bomb'
+          ? `<span class="text-rose-300">MONO</span><span class="text-amber-300">${cell.bombLeft}s</span>`
+          : `<span class="text-rose-300">MONO</span>`;
+      } else if (cell.armed) {
+        el.innerHTML = `<span class="text-[9px] text-emerald-300">ARMED</span><span>${col.name}</span>`;
+      } else {
+        // Color-shifting MONO disguises as POLY text before unmasking on hover/click
+        const label = (cell.isMono && cell.monoType === 'shift') ? `POLY ${col.name}` : col.name;
+        el.innerHTML = `<span>${label}</span>`;
+      }
+    }
+
+    function handleCellClick(idx, e) {
+      if (state.gameOver) return;
+      const cell = state.cells[idx];
+      if (!cell) return;
+
+      // Strict MONO Lock: Clicking a MONO always penalizes -1 life
+      if (cell.isMono) {
+        cell.monoClicked = true;
+        renderCell(cell);
+        applyDamageToPlayer(1, `Clicked ${cell.monoType.toUpperCase()} MONO!`, e.clientX, e.clientY);
+        return;
+      }
+
+      AudioEngine.playClick();
+
+      // If already POLY, clicking advances sequentially (NO SKIPS) to next color
+      if (cell.isPoly) {
+        const nextIdx = (cell.colorIdx + 1) % COLORS.length;
+        cell.colorIdx = nextIdx;
+        cell.isPoly = false;
+        cell.armed = true;
+        renderCell(cell);
+        showToast(`Shifted to ${COLORS[nextIdx].name} — Hover to lock POLY ${COLORS[nextIdx].name}`);
+        return;
+      }
+
+      // Blank/colored cell -> Arm it for alternate hover conversion
+      cell.armed = true;
+      renderCell(cell);
+      showToast(`Armed ${COLORS[cell.colorIdx].name} — Hover now to lock POLY`);
+    }
+
+    function handleCellHover(idx, e) {
+      if (state.gameOver) return;
+      const cell = state.cells[idx];
+      if (!cell) return;
+
+      // Strict MONO Lock: Hovering an unclicked MONO triggers -1 life
+      if (cell.isMono && !cell.monoClicked) {
+        cell.monoClicked = true;
+        renderCell(cell);
+        const reason = cell.monoType === 'shift'
+          ? 'Color-Shifting MONO unmasked on hover!'
+          : 'Hovered unclicked MONO lock!';
+        applyDamageToPlayer(1, reason, e.clientX, e.clientY);
+        return;
+      }
+
+      // Alternate progression: Armed cell converts into POLY on hover
+      if (cell.armed && !cell.isPoly && !cell.isMono) {
+        cell.armed = false;
+        cell.isPoly = true;
+        const col = COLORS[cell.colorIdx];
+        state.polyColorsUsed.add(col.name);
+        state.combo += 1;
+
+        // Bonus +1 life when completing a Pink POLY milestone or multi-color chain
+        let bonusLife = 0;
+        if (col.name === 'Pink' && state.lives < 9) {
+          state.lives += 1;
+          bonusLife = 1;
+        }
+
+        // Multi-color POLY attacks Dr. Doom; single-color repetition weakens damage
+        const uniqueCount = state.polyColorsUsed.size;
+        const diversityMultiplier = uniqueCount >= 5 ? 2.2 : uniqueCount >= 3 ? 1.5 : 0.65;
+        const dmg = Math.max(2, Math.round((6 + state.combo * 1.4) * diversityMultiplier));
+
+        state.doomHP = Math.max(0, state.doomHP - dmg);
+        state.doomMadness = Math.max(5, Math.min(100, state.doomMadness - (uniqueCount >= 3 ? 3 : -4)));
+        state.score += dmg * 15 + state.combo * 25;
+
+        AudioEngine.playPolyLock(cell.colorIdx);
+        spawnFireworks(e.clientX, e.clientY, 16);
+        renderCell(cell);
+        updateHUD();
+
+        if (bonusLife > 0) {
+          showToast(`POLY PINK LOCKED! +1 LIFE! Doom -${dmg} HP`);
+        } else if (uniqueCount === 1 && state.polyColorsUsed.size === 1 && state.combo > 3) {
+          showToast(`Warning: Single-color POLY weakens attacks! Doom -${dmg} HP`);
+        } else {
+          showToast(`POLY ${col.name.toUpperCase()}! Doom -${dmg} HP (${uniqueCount}/10 colors)`);
+        }
+
+        if (state.doomHP <= 0) {
+          handleLevelVictory();
+        }
+      } else {
+        AudioEngine.playHover();
+      }
+    }
+
+    function triggerExplosion(cell, reason) {
+      const rect = document.querySelector(`.poly-cell[data-idx="${cell.idx}"]`)?.getBoundingClientRect();
+      const x = rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+      const y = rect ? rect.top + rect.height / 2 : window.innerHeight / 2;
+      cell.monoClicked = true;
+      renderCell(cell);
+      applyDamageToPlayer(1, reason, x, y, true);
+    }
+
+    function applyDamageToPlayer(amount, reason, x, y, isBomb = false) {
+      state.lives = Math.max(0, state.lives - amount);
+      state.combo = 0;
+      state.doomMadness = Math.min(100, state.doomMadness + 12);
+
+      if (isBomb) AudioEngine.playExplosion();
+      else AudioEngine.playMonoAlarm();
+
+      trigger4DX(x, y);
+      updateHUD();
+      logVaultAudit('DAMAGE', `${reason} (-${amount} Life)`);
+
+      if (state.lives <= 0) {
+        triggerGameOver(reason);
+      } else {
+        showToast(`${reason} (-${amount} Life)`);
+        if (Math.random() < 0.45) {
+          speakPersona('doom', 'Your MONO misstep feeds my madness! Kneel!');
+        }
+      }
+    }
+
+    function handleLevelVictory() {
+      clearAllBombTimers();
+      AudioEngine.playVictory();
+      spawnFireworks(window.innerWidth * 0.5, window.innerHeight * 0.4, 70);
+      state.score += state.level * 500;
+      saveGame(`Cleared Level ${state.level}`);
+      speakPersona('asianGod', `Victory! Level ${state.level} conquered and Dr. Doom is pushed back!`);
+
+      openModal(
+        `Level ${state.level} Victory!`,
+        `You defeated Dr. Doom's madness using ${state.polyColorsUsed.size}/10 POLY colors! Score: ${state.score}.`,
+        [
+          {
+            label: `Advance to Level ${state.level + 1}`,
+            className: 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer',
+            onClick: () => { closeModal('doom-modal'); initLevel(state.level + 1); }
+          }
+        ]
+      );
+    }
+
+    function triggerGameOver(reason) {
+      clearAllBombTimers();
+      state.gameOver = true;
+      logVaultAudit('GAME_OVER', `${reason} (Hardcore: ${state.hardcoreMode})`);
+      speakPersona('doom', 'Latveria claims your soul! Your lives are extinguished!');
+
+      if (state.hardcoreMode) {
+        localStorage.removeItem(STORAGE_KEY);
+        openModal(
+          'HARDCORE: DEAD FOREVER',
+          `${reason} Hardcore mode wiped your checkpoint. Click outside to dismiss with fireworks.`,
+          [
+            {
+              label: 'New Run (Level 1)',
+              className: 'px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white cursor-pointer',
+              onClick: () => { closeModal('doom-modal'); state.lives = 5; state.score = 0; initLevel(1); }
+            }
+          ]
+        );
+      } else {
+        openModal(
+          "Dr. Doom's Madness — Game Over",
+          `${reason} Your saved checkpoint remains intact. Continue or Resume Level ${state.level}.`,
+          [
+            {
+              label: 'Continue / Resume',
+              className: 'px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer',
+              onClick: () => resumeGame()
+            },
+            {
+              label: 'Restart Level',
+              className: 'px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500/20 hover:bg-cyan-500/35 text-cyan-200 border border-cyan-400/50 cursor-pointer',
+              onClick: () => { closeModal('doom-modal'); state.lives = 5; initLevel(state.level); }
+            }
+          ]
+        );
+      }
+    }
+
+    // =========================================================================
+    // 8. 4DX MOTION, SHOCKWAVES, LUSIS SPARKLERS & FIREWORKS
+    // =========================================================================
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fxCtx = fxCanvas.getContext('2d');
+    const particles = [];
+
+    function resizeFX() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeFX);
+    resizeFX();
+
+    // Cursor-following sparkler (lusis) trail
+    window.addEventListener('mousemove', (e) => {
+      for (let i = 0; i < 2; i++) {
+        particles.push({
+          x: e.clientX,
+          y: e.clientY,
+          vx: (Math.random() - 0.5) * 2.4,
+          vy: (Math.random() - 0.5) * 2.4 - 0.6,
+          life: 1,
+          decay: 0.035 + Math.random() * 0.025,
+          size: 2 + Math.random() * 2.5,
+          color: COLORS[Math.floor(Math.random() * COLORS.length)].hex
+        });
+      }
+
+      // 3D VR tilt
+      if (state.vrEnabled) {
+        const card = document.getElementById('vr-card');
+        const nx = (e.clientX / window.innerWidth - 0.5) * 14;
+        const ny = (e.clientY / window.innerHeight - 0.5) * -14;
+        card.style.transform = `rotateX(${ny}deg) rotateY(${nx}deg)`;
+      }
+    });
+
+    function spawnFireworks(x, y, count = 45) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.2;
+        const speed = 2 + Math.random() * 6.5;
+        particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life: 1,
+          decay: 0.016 + Math.random() * 0.015,
+          size: 2.5 + Math.random() * 3,
+          color: COLORS[Math.floor(Math.random() * COLORS.length)].hex
+        });
+      }
+    }
+
+    function animateFX() {
+      fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.06;
+        p.life -= p.decay;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        fxCtx.globalAlpha = Math.max(0, p.life);
+        fxCtx.fillStyle = p.color;
+        fxCtx.beginPath();
+        fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        fxCtx.fill();
+      }
+      fxCtx.globalAlpha = 1;
+      requestAnimationFrame(animateFX);
+    }
+    animateFX();
+
+    function trigger4DX(x = window.innerWidth / 2, y = window.innerHeight / 2) {
+      if (!state.dxEnabled) return;
+      document.body.classList.remove('dx-shake', 'dx-wind-pulse');
+      void document.body.offsetWidth;
+      document.body.classList.add('dx-shake', 'dx-wind-pulse');
+
+      const ring = document.createElement('div');
+      ring.className = 'shockwave-ring';
+      ring.style.setProperty('--sx', `${x}px`);
+      ring.style.setProperty('--sy', `${y}px`);
+      document.body.appendChild(ring);
+      setTimeout(() => ring.remove(), 800);
+    }
+
+    // =========================================================================
+    // 9. THREE.JS 3D VR BACKDROP
+    // =========================================================================
+    function initThreeBackdrop() {
+      if (!window.THREE) return;
+      const canvas = document.getElementById('three-backdrop');
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.z = 12;
+
+      const geo = new THREE.TorusKnotGeometry(4.2, 0.45, 140, 20);
+      const mat = new THREE.MeshBasicMaterial({ color: 0x00f5c4, wireframe: true, transparent: true, opacity: 0.24 });
+      const knot = new THREE.Mesh(geo, mat);
+      scene.add(knot);
+
+      window.addEventListener('resize', () => {
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+      });
+
+      function tick() {
+        if (state.vrEnabled) {
+          knot.rotation.x += 0.003;
+          knot.rotation.y += 0.005;
+          renderer.render(scene, camera);
+        }
+        requestAnimationFrame(tick);
+      }
+      tick();
+    }
+
+    // =========================================================================
+    // 10. UI HELPERS, MODALS & WIRING
+    // =========================================================================
+    function updateHUD() {
+      document.getElementById('hud-lives').textContent = state.lives;
+      document.getElementById('hud-score').textContent = state.score;
+      document.getElementById('hud-level').textContent = state.level;
+      document.getElementById('hud-combo').textContent = `${state.combo}x`;
+      document.getElementById('hud-doom-hp').textContent = state.doomHP;
+      document.getElementById('hud-doom-pct').textContent = `${state.doomMadness}%`;
+      document.getElementById('hud-doom-bar').style.width = `${state.doomMadness}%`;
+      document.getElementById('hud-unique-colors').textContent = `${state.polyColorsUsed.size}/10`;
+    }
+
+    function renderLegend() {
+      const el = document.getElementById('color-legend');
+      el.innerHTML = COLORS.map(c => `
+        <span class="px-2 py-0.5 rounded-full border border-white/15 flex items-center gap-1 bg-slate-900/70">
+          <span class="w-2 h-2 rounded-full" style="background:${c.hex}"></span>
+          <span class="text-slate-200">${c.name}</span>
+        </span>
+      `).join('');
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      el.classList.add('opacity-100');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => {
+        el.classList.remove('opacity-100');
+        el.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function openModal(title, body, actions = []) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').textContent = body;
+      const actEl = document.getElementById('modal-actions');
+      actEl.innerHTML = '';
+      actions.forEach(a => {
+        const b = document.createElement('button');
+        b.textContent = a.label;
+        b.className = a.className;
+        b.addEventListener('click', a.onClick);
+        actEl.appendChild(b);
+      });
+      document.getElementById('doom-modal').classList.add('active');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.remove('active');
+      if (id === 'doom-modal') {
+        spawnFireworks(window.innerWidth * 0.5, window.innerHeight * 0.45, 55);
+      }
+    }
+
+    function syncHardcoreButton() {
+      const btn = document.getElementById('btn-hardcore-toggle');
+      btn.textContent = state.hardcoreMode ? 'Hardcore: ON' : 'Hardcore: OFF';
+    }
+
+    // Wire buttons
+    document.getElementById('btn-vr-toggle').addEventListener('click', (e) => {
+      state.vrEnabled = !state.vrEnabled;
+      e.target.textContent = state.vrEnabled ? 'VR 3D: ON' : 'VR 3D: OFF';
+      document.getElementById('three-backdrop').style.opacity = state.vrEnabled ? '0.72' : '0';
+      if (!state.vrEnabled) document.getElementById('vr-card').style.transform = 'none';
+    });
+
+    document.getElementById('btn-4dx-toggle').addEventListener('click', (e) => {
+      state.dxEnabled = !state.dxEnabled;
+      e.target.textContent = state.dxEnabled ? '4DX Motion: ON' : '4DX Motion: OFF';
+    });
+
+    document.getElementById('btn-music-toggle').addEventListener('click', () => AudioEngine.toggleMusic());
+
+    document.getElementById('btn-voice-toggle').addEventListener('click', (e) => {
+      state.voiceEnabled = !state.voiceEnabled;
+      e.target.textContent = state.voiceEnabled ? 'AI Voices: ON' : 'AI Voices: OFF';
+    });
+
+    document.getElementById('btn-hardcore-toggle').addEventListener('click', () => {
+      state.hardcoreMode = !state.hardcoreMode;
+      syncHardcoreButton();
+      showToast(state.hardcoreMode ? 'Hardcore Dead Forever enabled!' : 'Hardcore mode disabled.');
+    });
+
+    document.getElementById('btn-save-game').addEventListener('click', () => saveGame('Manual Save'));
+    document.getElementById('btn-resume-game').addEventListener('click', () => resumeGame());
+    document.getElementById('btn-new-round').addEventListener('click', () => initLevel(state.level));
+    document.getElementById('btn-fireworks-test').addEventListener('click', () => {
+      spawnFireworks(window.innerWidth * 0.5, window.innerHeight * 0.4, 60);
+      trigger4DX(window.innerWidth * 0.5, window.innerHeight * 0.4);
+      AudioEngine.playVictory();
+    });
+
+    // Modal outside-click dismiss with fireworks
+    document.getElementById('doom-modal').addEventListener('click', () => closeModal('doom-modal'));
+    document.getElementById('modal-close-btn').addEventListener('click', () => closeModal('doom-modal'));
+
+    // Vault modal
+    document.getElementById('btn-vault-open').addEventListener('click', async () => {
+      await renderVaultList();
+      document.getElementById('vault-modal').classList.add('active');
+    });
+    document.getElementById('vault-modal').addEventListener('click', () => closeModal('vault-modal'));
+    document.getElementById('vault-close-btn').addEventListener('click', () => closeModal('vault-modal'));
+
+    document.getElementById('vault-delete-btn').addEventListener('click', async () => {
+      const pw = document.getElementById('vault-password-input').value;
+      const statusEl = document.getElementById('vault-status');
+      if (pw !== VAULT_PASS) {
+        statusEl.className = 'text-xs text-rose-400';
+        statusEl.textContent = 'Invalid vault password. Deletion denied.';
+        return;
+      }
+      localStorage.removeItem('doom_vault_audit_v1');
+      try {
+        const db = await openVaultDB();
+        const tx = db.transaction(VAULT_STORE, 'readwrite');
+        tx.objectStore(VAULT_STORE).clear();
+      } catch (_) {}
+      document.getElementById('vault-password-input').value = '';
+      statusEl.className = 'text-xs text-emerald-300';
+      statusEl.textContent = 'Vault purged after password verification.';
+      await renderVaultList();
+    });
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      initThreeBackdrop();
+      initLevel(1);
+      speakPersona('asianGod', 'Ten celestial colors await. Alternate click-then-hover to forge POLY harmony and defeat Doom.');
+    });
+  </script>
+</body>
+</html>
